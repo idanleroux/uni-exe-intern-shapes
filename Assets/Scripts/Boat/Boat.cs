@@ -30,7 +30,7 @@ namespace Boat
 
         [Header("Spawn Offsets")]
         [Tooltip("Local offset where shapes sit inside the boat.")]
-        public Vector3 shapeSpawnOffset = new Vector3(0f, 0.3f, 0f);
+        public Vector3 shapeSpawnOffset = new Vector3(0f, 0.5f, 0f);
 
         private List<Shape> passengers = new List<Shape>();
         private List<Shape> boardingPassengers = new List<Shape>();
@@ -40,6 +40,19 @@ namespace Boat
         private bool isOnLeftBank = true;
         private bool isUnloading = false;
 
+        [Header("Animation")]
+        [Tooltip("Frames displayed while the boat is docked.")]
+        public Sprite[] idleFrames;
+        [Tooltip("Frames displayed while the boat is travelling.")]
+        public Sprite[] movingFrames;
+        [Tooltip("Boat animation speed in frames per second.")]
+        public float animationFps = 6f;
+
+        private SpriteRenderer spriteRenderer;
+        private int currentAnimationFrame;
+        private float animationTimer;
+        private bool previousMovingState;
+
         public bool IsMoving => isMoving;
         public bool IsUnloading => isUnloading;
         public bool IsBoarding => boardingPassengers.Count > 0;
@@ -48,8 +61,11 @@ namespace Boat
         void Awake()
         {
             Instance = this;
+            spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+            previousMovingState = isMoving;
             isOnLeftBank = transform.position.x < 0f;
             targetPosition = transform.position;
+            ApplyCurrentAnimationFrame();
         }
 
         void Update()
@@ -60,6 +76,45 @@ namespace Boat
             }
 
             MovePassengersToSlots();
+            UpdateAnimation();
+        }
+
+        private void UpdateAnimation()
+        {
+            if (spriteRenderer == null) return;
+
+            Sprite[] frames = isMoving ? movingFrames : idleFrames;
+            if (frames == null || frames.Length == 0) return;
+
+            if (previousMovingState != isMoving)
+            {
+                previousMovingState = isMoving;
+                currentAnimationFrame = 0;
+                animationTimer = 0f;
+                ApplyCurrentAnimationFrame();
+                return;
+            }
+
+            if (animationFps <= 0f) return;
+
+            float frameDuration = 1f / animationFps;
+            animationTimer += Time.deltaTime;
+            if (animationTimer < frameDuration) return;
+
+            animationTimer %= frameDuration;
+            currentAnimationFrame = (currentAnimationFrame + 1) % frames.Length;
+            ApplyCurrentAnimationFrame();
+        }
+
+        private void ApplyCurrentAnimationFrame()
+        {
+            if (spriteRenderer == null) return;
+
+            Sprite[] frames = isMoving ? movingFrames : idleFrames;
+            if (frames != null && frames.Length > 0)
+            {
+                spriteRenderer.sprite = frames[currentAnimationFrame % frames.Length];
+            }
         }
 
         /// <summary>
