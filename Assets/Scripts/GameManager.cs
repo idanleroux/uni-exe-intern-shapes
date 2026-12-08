@@ -28,6 +28,11 @@ public class GameManager : MonoBehaviour
     [Tooltip("Empty GameObjects placed inland on the RIGHT bank where shapes land/start.")]
     public Transform[] rightBankSpots;
 
+    [Header("Character Animation")]
+    public Sprite[] cannibalAnimationFrames;
+    public Sprite[] missionaryAnimationFrames;
+    public float animationFps = 6f;
+
     [Header("State")]
     [Tooltip("Whether the game is currently active.")]
     public bool isGameActive = true;
@@ -82,6 +87,7 @@ public class GameManager : MonoBehaviour
     public void SelectShape(Shape shape)
     {
         if (!isGameActive) return;
+        if (boat.IsMoving) return;
 
         if (selectedShape == shape)
         {
@@ -101,14 +107,18 @@ public class GameManager : MonoBehaviour
 
     private void LoadShapeOntoBoat(Shape shape)
     {
-        if (boat.IsFull) return;
+        if (!boat.TryReserveSeat(shape, out Vector3 boardingPosition))
+        {
+            Deselect();
+            return;
+        }
 
         Deselect();
 
         // Free up this shape's landing spot so another shape can use it later
         FreeShapeSpot(shape);
 
-        shape.MoveToBoat(boat.transform.position + boat.shapeSpawnOffset);
+        shape.MoveToBoat(boardingPosition);
     }
 
     public void Deselect()
@@ -144,32 +154,24 @@ public class GameManager : MonoBehaviour
         }
 
         UpdateUI();
+        if (boat.IsEmpty)
+        {
+            CheckWinLose();
+        }
     }
 
     public void OnBoatArrived()
     {
-        var passengers = boat.Passengers.ToList();
-        foreach (var passenger in passengers)
-        {
-            boat.RemovePassenger(passenger); // unparents from boat
-
-            bool leftBank = boat.IsOnLeftBank;
-            Transform spot = FindFreeSpot(leftBank);
-            Vector3 spotPos = spot != null ? spot.position
-                : boat.transform.position + (leftBank ? new Vector3(-1.2f, 0f, 0f) : new Vector3(1.2f, 0f, 0f));
-
-            passenger.MoveToBank(spotPos, leftBank);
-
-            if (spot != null)
-            {
-                shapeSpot[passenger] = spot;
-                if (leftBank) leftSpotOccupied[spot] = true;
-                else rightSpotOccupied[spot] = true;
-            }
-        }
-
         UpdateUI();
+        CheckWinLose(includeDockedPassengers: true);
+    }
+
+    public bool CanBoatDepart()
+    {
+        if (!isGameActive) return false;
+
         CheckWinLose();
+        return isGameActive;
     }
 
     /// <summary>
@@ -221,16 +223,19 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    private void CheckWinLose()
+    private void CheckWinLose(bool includeDockedPassengers = false)
     {
         int leftCannibals = 0, leftMissionaries = 0;
         int rightCannibals = 0, rightMissionaries = 0;
+        bool countDockedPassengers = includeDockedPassengers && boat.IsUnloading && !boat.IsMoving;
 
         foreach (var shape in allShapes)
         {
-            if (shape.isOnBoat) continue;
+            bool passengerAtDock = shape.isOnBoat && countDockedPassengers;
+            if (shape.isOnBoat && !passengerAtDock) continue;
 
-            if (shape.isOnLeftBank)
+            bool leftBank = passengerAtDock ? boat.IsOnLeftBank : shape.isOnLeftBank;
+            if (leftBank)
             {
                 if (shape.isCannibal) leftCannibals++;
                 else leftMissionaries++;

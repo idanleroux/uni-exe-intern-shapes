@@ -38,6 +38,9 @@ TagManager:
   - 
   - 
   m_SortingLayers:
+  - name: New Layer 0
+    uniqueID: 940447175
+    locked: 0
   - name: New Layer 1
     uniqueID: 2897090735
     locked: 0

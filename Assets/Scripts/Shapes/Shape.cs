@@ -14,7 +14,7 @@ namespace Shapes
 
         [Header("Movement")]
         [Tooltip("Speed at which the shape moves toward the boat (units per second). Tune this.")]
-        public float moveSpeed = 3f;
+        public float moveSpeed = 4.5f;
 
         [Header("State")]
         [Tooltip("Whether this shape is currently selected by the player.")]
@@ -27,6 +27,8 @@ namespace Shapes
         private Vector3 targetPosition;
         private bool movingToBoat = false;
         private bool arrivingAtBoat = false;
+        private int currentAnimationFrame;
+        private float animationTimer;
 
         private SpriteRenderer spriteRenderer;
         private Color originalColor;
@@ -44,11 +46,49 @@ namespace Shapes
             isOnLeftBank = transform.position.x < 0f;
         }
 
+        void Start()
+        {
+            ApplyAnimationFrame();
+        }
+
         void Update()
         {
+            UpdateAnimation();
+
             if (movingToBoat)
             {
                 MoveTowardTarget();
+            }
+        }
+
+        private void UpdateAnimation()
+        {
+            if (spriteRenderer == null || GameManager.Instance == null || GameManager.Instance.animationFps <= 0f) return;
+
+            Sprite[] frames = isCannibal
+                ? GameManager.Instance.cannibalAnimationFrames
+                : GameManager.Instance.missionaryAnimationFrames;
+            if (frames == null || frames.Length == 0) return;
+
+            float frameDuration = 1f / GameManager.Instance.animationFps;
+            animationTimer += Time.deltaTime;
+            if (animationTimer < frameDuration) return;
+
+            animationTimer %= frameDuration;
+            currentAnimationFrame = (currentAnimationFrame + 1) % frames.Length;
+            ApplyAnimationFrame();
+        }
+
+        private void ApplyAnimationFrame()
+        {
+            if (spriteRenderer == null || GameManager.Instance == null) return;
+
+            Sprite[] frames = isCannibal
+                ? GameManager.Instance.cannibalAnimationFrames
+                : GameManager.Instance.missionaryAnimationFrames;
+            if (frames != null && frames.Length > 0)
+            {
+                spriteRenderer.sprite = frames[currentAnimationFrame % frames.Length];
             }
         }
 
@@ -100,6 +140,7 @@ namespace Shapes
 
             if (Vector3.Distance(transform.position, targetPosition) < 0.05f)
             {
+                transform.position = targetPosition;
                 movingToBoat = false;
                 isSelected = false;
                 if (spriteRenderer != null)

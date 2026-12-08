@@ -53,6 +53,12 @@ public class SendBoatButton : MonoBehaviour
             return;
         }
 
+        if (boat.IsBoarding)
+        {
+            ShowError("Wait for passengers to board.");
+            return;
+        }
+
         if (requirePassenger && boat.IsEmpty)
         {
             ShowError("Boat needs at least 1 passenger.");

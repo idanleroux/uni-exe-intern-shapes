@@ -21,6 +21,8 @@ namespace Boat
         [Header("Movement")]
         [Tooltip("Speed at which the boat travels between banks (units per second). Tune this.")]
         public float moveSpeed = 4f;
+        [Tooltip("Speed at which remaining passengers move into their new boat positions.")]
+        public float passengerRepositionSpeed = 3f;
 
         [Header("Capacity")]
         [Tooltip("Maximum number of shapes the boat can carry.")]
@@ -31,11 +33,16 @@ namespace Boat
         public Vector3 shapeSpawnOffset = new Vector3(0f, 0.3f, 0f);
 
         private List<Shape> passengers = new List<Shape>();
+        private List<Shape> boardingPassengers = new List<Shape>();
+        private Dictionary<Shape, int> passengerSlots = new Dictionary<Shape, int>();
         private Vector3 targetPosition;
         private bool isMoving = false;
         private bool isOnLeftBank = true;
+        private bool isUnloading = false;
 
         public bool IsMoving => isMoving;
+        public bool IsUnloading => isUnloading;
+        public bool IsBoarding => boardingPassengers.Count > 0;
         public List<Shape> Passengers => passengers;
 
         void Awake()
@@ -51,6 +58,8 @@ namespace Boat
             {
                 MoveBoat();
             }
+
+            MovePassengersToSlots();
         }
 
         /// <summary>
@@ -58,8 +67,10 @@ namespace Boat
         /// </summary>
         public void SendBoat()
         {
-            if (isMoving) return;
+            if (isMoving || IsBoarding) return;
+            if (GameManager.Instance != null && !GameManager.Instance.CanBoatDepart()) return;
 
+            isUnloading = false;
             isOnLeftBank = !isOnLeftBank;
             targetPosition = isOnLeftBank ? leftBankPosition : rightBankPosition;
             isMoving = true;
@@ -74,6 +85,7 @@ namespace Boat
             {
                 isMoving = false;
                 transform.position = targetPosition;
+                isUnloading = passengers.Count > 0;
 
                 // Children (passengers) follow automatically via parenting
                 GameManager.Instance?.OnBoatArrived();
@@ -85,22 +97,33 @@ namespace Boat
         /// </summary>
         public void OnShapeArrived(Shape shape)
         {
+            boardingPassengers.Remove(shape);
             if (!passengers.Contains(shape))
             {
                 passengers.Add(shape);
             }
 
             // Parent to boat so it moves smoothly with the boat (no jumping)
-            shape.transform.SetParent(transform);
-
-            // Stagger passengers side-by-side so they don't overlap on the boat
-            int index = passengers.Count - 1; // zero-based index of just-added passenger
-            float xOffset = (index == 0) ? -0.35f : 0.35f;
-            shape.transform.localPosition = new Vector3(xOffset, shapeSpawnOffset.y, 0f);
+            shape.transform.SetParent(transform, true);
 
             shape.isOnBoat = true;
 
             GameManager.Instance?.UpdateUI();
+        }
+
+        public bool TryReserveSeat(Shape shape, out Vector3 boardingPosition)
+        {
+            boardingPosition = Vector3.zero;
+            if (shape == null || isMoving || IsFull || passengerSlots.ContainsKey(shape))
+            {
+                return false;
+            }
+
+            int slot = passengerSlots.Count;
+            passengerSlots.Add(shape, slot);
+            boardingPassengers.Add(shape);
+            boardingPosition = transform.TransformPoint(GetPassengerLocalPosition(slot));
+            return true;
         }
 
         /// <summary>
@@ -108,18 +131,64 @@ namespace Boat
         /// </summary>
         public void RemovePassenger(Shape shape)
         {
-            if (passengers.Contains(shape))
+            bool removed = passengers.Remove(shape);
+            removed |= boardingPassengers.Remove(shape);
+            if (removed)
             {
-                passengers.Remove(shape);
+                passengerSlots.Remove(shape);
+                ReassignPassengerSlots();
+                if (passengers.Count == 0 && boardingPassengers.Count == 0)
+                {
+                    isUnloading = false;
+                }
             }
 
             // Unparent so the shape stays in world space when the boat moves away
             shape.transform.SetParent(null);
         }
 
-        public int EmptySeats => maxCapacity - passengers.Count;
-        public bool IsFull => passengers.Count >= maxCapacity;
-        public bool IsEmpty => passengers.Count == 0;
+        private void ReassignPassengerSlots()
+        {
+            var assignedShapes = new List<Shape>(passengers);
+            assignedShapes.AddRange(boardingPassengers);
+            assignedShapes.Sort((a, b) => passengerSlots[a].CompareTo(passengerSlots[b]));
+
+            for (int i = 0; i < assignedShapes.Count; i++)
+            {
+                Shape assignedShape = assignedShapes[i];
+                passengerSlots[assignedShape] = i;
+                if (boardingPassengers.Contains(assignedShape))
+                {
+                    assignedShape.MoveToBoat(transform.TransformPoint(GetPassengerLocalPosition(i)));
+                }
+            }
+        }
+
+        private void MovePassengersToSlots()
+        {
+            if (passengerRepositionSpeed <= 0f) return;
+
+            foreach (var passenger in passengers)
+            {
+                if (!passengerSlots.TryGetValue(passenger, out int slot)) continue;
+
+                Vector3 targetPosition = GetPassengerLocalPosition(slot);
+                passenger.transform.localPosition = Vector3.MoveTowards(
+                    passenger.transform.localPosition,
+                    targetPosition,
+                    passengerRepositionSpeed * Time.deltaTime);
+            }
+        }
+
+        private Vector3 GetPassengerLocalPosition(int slot)
+        {
+            float xOffset = slot == 0 ? -0.6f : 0.6f;
+            return new Vector3(shapeSpawnOffset.x + xOffset, shapeSpawnOffset.y, shapeSpawnOffset.z);
+        }
+
+        public int EmptySeats => maxCapacity - passengerSlots.Count;
+        public bool IsFull => passengerSlots.Count >= maxCapacity;
+        public bool IsEmpty => passengerSlots.Count == 0;
         public bool IsOnLeftBank => isOnLeftBank;
         public int PassengerCount => passengers.Count;
     }

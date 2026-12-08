@@ -60,13 +60,13 @@
         "*.asset": "yaml",
         "*.meta": "yaml",
         "*.prefab": "yaml",
-        "*.unity": "yaml",
+        "*.unity": "yaml"
     },
     "explorer.fileNesting.enabled": true,
     "explorer.fileNesting.patterns": {
         "*.sln": "*.csproj",
         "*.slnx": "*.csproj"
     },
-    "dotnet.defaultSolution": "uni-exe-intern-shapes.slnx",
+    "dotnet.defaultSolution": "uni-exe-intern-shapes-main.slnx",
     "dotnet.enableWorkspaceBasedDevelopment": false
 }
